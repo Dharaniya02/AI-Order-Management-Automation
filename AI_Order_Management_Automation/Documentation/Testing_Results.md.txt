@@ -1,0 +1,41 @@
+# Testing Results
+
+## Test 1: Initial 300-Order Upload
+- Uploaded an Excel dataset containing 300 orders.
+- Verified that all 300 orders were processed.
+- MySQL contained 305 records, including 5 previously stored test records.
+- Power BI displayed 305 total orders after refresh.
+- Data validation identified 297 valid records and 8 records requiring review.
+
+## Test 2: Data Validation
+The system identified the following issues:
+- ORD0037 – Missing Customer Reference
+- ORD0058 – Missing Assigned Team
+- ORD0091 – Missing Customer Reference
+- ORD0112 – Missing Due Date
+- ORD0164 – Missing Customer Reference
+- ORD0176 – Missing Assigned Team
+- ORD0228 – Missing Customer Reference
+- ORD0267 – Missing Due Date
+
+## Test 3: AI Analysis
+- Verified AI-generated risk levels.
+- Verified main reasons for attention.
+- Verified recommended actions and explanations.
+- Confirmed that all four AI fields were populated in MySQL for the 300-order test.
+
+## Test 4: Cumulative Upload
+- Uploaded a second Excel dataset containing 10 new orders.
+- Verified that orders ORD0301 to ORD0310 were stored in MySQL.
+- MySQL record count increased from 305 to 315.
+- Power BI displayed 315 total orders after refresh.
+- Verified AI recommendations and explanations for the 10 new orders.
+
+## Test 5: Power BI Dashboard Filters
+- Assigned Team filter: Provisioning displayed 58 orders.
+- Priority filter: High displayed 63 orders.
+- Order Status filter: Completed displayed 53 orders.
+- Verified that the dashboard visuals and order details table responded to the filters.
+
+## Overall Result
+All five tests were completed successfully. The workflow processed the test datasets, validated order information, generated AI analysis, stored results in MySQL, and displayed the information in Power BI.

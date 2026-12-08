@@ -1,0 +1,318 @@
+{
+  "name": "AI Order Management Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "AI Order Management – Excel Upload",
+        "formDescription": "Upload your order tracking Excel workbook for automated analysis.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Upload Order Excel File",
+              "fieldType": "file"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d11c0c44-c354-4719-baa8-d1dcb6125100",
+      "name": "On form submission",
+      "webhookId": "1aa23495-0b4d-4806-bea9-80343d59f386"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "Upload_Order_Excel_File",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "c3fc30db-d8f6-486f-8c07-50b201c1df45",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\n// Count how many times each Order ID appears\nconst orderCounts = {};\n\nfor (const item of items) {\n  const orderId = String(item.json.Order_ID ?? \"\").trim();\n\n  if (orderId) {\n    orderCounts[orderId] = (orderCounts[orderId] || 0) + 1;\n  }\n}\n\n// Validate each order\nreturn items.map(item => {\n  const order = item.json;\n  const orderId = String(order.Order_ID ?? \"\").trim();\n\n  const issues = [];\n\n  // Check missing Order ID\n  if (!orderId) {\n    issues.push(\"Missing Order ID\");\n  }\n\n  // Check duplicate Order ID\n  if (orderId && orderCounts[orderId] > 1) {\n    issues.push(\"Duplicate Order ID\");\n  }\n\n  // Check missing customer reference\n  if (!String(order.Customer_Reference ?? \"\").trim()) {\n    issues.push(\"Missing Customer Reference\");\n  }\n\n  // Check other important fields\n  const requiredFields = [\n    \"Order_Type\",\n    \"Assigned_Team\",\n    \"Order_Status\",\n    \"Priority\",\n    \"Due_Date\"\n  ];\n\n  for (const field of requiredFields) {\n    if (!String(order[field] ?? \"\").trim()) {\n      issues.push(`Missing ${field}`);\n    }\n  }\n\n  return {\n    json: {\n      ...order,\n      Duplicate_Flag:\n        orderId && orderCounts[orderId] > 1 ? \"Yes\" : \"No\",\n      Data_Quality: issues.length > 0 ? \"Needs Review\" : \"Valid\",\n      Validation_Issues: issues\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "ae923c39-0639-4f02-8757-42cb936c0ab8",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=\nYou are an AI order management analyst.\n\nAnalyse every order in the input batch independently.\n\nFor each order:\n1. Identify the main reason requiring attention.\n2. Assign a risk level: Low, Medium, or High.\n3. Recommend the next action.\n4. Give a brief explanation based only on the supplied data.\n\nRules:\n- Do not invent missing information.\n- Do not claim an SLA breach unless the supplied dates and status support it.\n- Consider order status, priority, due date, remarks, and validation issues.\n- Preserve the exact Order_ID.\n- Return exactly one result for every input order.\n- Do not skip or duplicate any Order_ID.\n- Keep explanations concise.\n\nReturn ONLY a valid JSON array using this structure:\n\n[\n  {\n    \"order_id\": \"ORD0001\",\n    \"main_reason_for_attention\": \"Reason\",\n    \"risk_level\": \"High\",\n    \"recommended_next_action\": \"Action\",\n    \"recommendation_explanation\": \"Brief explanation\"\n  }\n]\n\nInput orders:\n\n{{ JSON.stringify($json.orders) }}\n"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "2e6f61e1-5c48-4e81-b652-7b12cf793854",
+      "name": "Message a model",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "s6Jnwlp4ntvGcwjZ",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst aiItems = $input.all();\nconst originalItems = $(\"Code in JavaScript\").all();\n\nconst aiResults = [];\n\nfor (const item of aiItems) {\n  let responseText = item.json.content?.parts?.[0]?.text ?? \"\";\n\n  // Remove optional Markdown code fences\n  responseText = responseText\n    .replace(/^```json\\s*/i, \"\")\n    .replace(/^```\\s*/i, \"\")\n    .replace(/\\s*```$/, \"\")\n    .trim();\n\n  const parsed = JSON.parse(responseText);\n  const results = Array.isArray(parsed) ? parsed : [parsed];\n\n  aiResults.push(...results);\n}\n\n// Match AI results using Order_ID\nconst aiByOrderId = new Map(\n  aiResults.map(ai => [String(ai.order_id), ai])\n);\n\nreturn originalItems.map(item => {\n  const original = item.json;\n  const ai = aiByOrderId.get(String(original.Order_ID));\n\n  return {\n    json: {\n      ...original,\n      AI_Main_Reason: ai?.main_reason_for_attention ?? \"Not provided\",\n      AI_Risk_Level: ai?.risk_level ?? \"Not provided\",\n      AI_Recommended_Action: ai?.recommended_next_action ?? \"Not provided\",\n      AI_Explanation: ai?.recommendation_explanation ?? \"Not provided\"\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        0
+      ],
+      "id": "06bd5695-92ec-45bd-8791-5177e10a3d03",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "table": {
+          "__rl": true,
+          "value": "orders",
+          "mode": "list",
+          "cachedResultName": "orders"
+        },
+        "dataMode": "defineBelow",
+        "columnToMatchOn": "order_id",
+        "valueToMatchOn": "={{ $json.Order_ID }}",
+        "valuesToSend": {
+          "values": [
+            {
+              "column": "customer_reference",
+              "value": "={{ $json.Customer_Reference }}"
+            },
+            {
+              "column": "order_type",
+              "value": "={{ $json.Order_Type }}"
+            },
+            {
+              "column": "assigned_team",
+              "value": "={{ $json.Assigned_Team }}"
+            },
+            {
+              "column": "order_status",
+              "value": "={{ $json.Order_Status }}"
+            },
+            {
+              "column": "priority",
+              "value": "={{ $json.Priority }}"
+            },
+            {
+              "column": "due_date",
+              "value": "={{ typeof $json.Due_Date === 'number' ? new Date(Date.UTC(1899, 11, 30) + $json.Due_Date * 86400000).toISOString().slice(0, 10) : $json.Due_Date }}"
+            },
+            {
+              "column": "last_updated",
+              "value": "={{ typeof $json.Last_Updated === 'number' ? new Date(Date.UTC(1899, 11, 30) + $json.Last_Updated * 86400000).toISOString().slice(0, 10) : $json.Last_Updated }}"
+            },
+            {
+              "column": "remarks",
+              "value": "={{ $json.Remarks }}"
+            },
+            {
+              "column": "duplicate_flag",
+              "value": "={{ $json.Duplicate_Flag }}"
+            },
+            {
+              "column": "data_quality",
+              "value": "={{ $json.Data_Quality }}"
+            },
+            {
+              "column": "validation_issues",
+              "value": "={{ Array.isArray($json.Validation_Issues) ? $json.Validation_Issues.join(\"; \") : ($json.Validation_Issues ?? \"\") }}"
+            },
+            {
+              "column": "ai_main_reason",
+              "value": "={{ $json.AI_Main_Reason }}"
+            },
+            {
+              "column": "ai_risk_level",
+              "value": "={{ $json.AI_Risk_Level }}"
+            },
+            {
+              "column": "ai_recommended_action",
+              "value": "={{ $json.AI_Recommended_Action }}"
+            },
+            {
+              "column": "ai_explanation",
+              "value": "={{ $json.AI_Explanation }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        1488,
+        0
+      ],
+      "id": "b1446c08-34de-4b1e-ae07-1ec7a5411d13",
+      "name": "Insert or update rows in a table",
+      "credentials": {
+        "mySql": {
+          "id": "pejW7sombUVVhpPh",
+          "name": "MySQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        144
+      ],
+      "id": "50c2e0b0-ac07-40c3-9e92-0d2059677521",
+      "name": "Convert to File1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst batchSize = 20;\nconst output = [];\n\nfor (let i = 0; i < items.length; i += batchSize) {\n  const batch = items\n    .slice(i, i + batchSize)\n    .map(item => item.json);\n\n  output.push({\n    json: {\n      batch_number: output.length + 1,\n      orders: batch\n    }\n  });\n}\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "cb568a34-562d-4cbf-9f95-64aa9b4c652f",
+      "name": "Prepare Orders Batch"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Prepare Orders Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Insert or update rows in a table",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Convert to File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert or update rows in a table": {
+      "main": [
+        []
+      ]
+    },
+    "Prepare Orders Batch": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "69e1db96-a3cc-4420-a0bb-c3580f88f713",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "439d02b1d0be846dbeadd23bc000e05b3171f0c55932552e0ede25d980aeffcb"
+  },
+  "nodeGroups": [],
+  "id": "DEn9L8Y4scuR0wRL",
+  "tags": []
+}

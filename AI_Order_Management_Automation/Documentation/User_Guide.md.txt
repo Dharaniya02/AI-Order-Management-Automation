@@ -1,0 +1,29 @@
+# User Guide
+
+## How to Run the Automation
+
+1. Open the n8n application.
+2. Open the AI Order Management Automation workflow.
+3. Open the workflow's form URL.
+4. Upload the Excel order dataset.
+5. Submit the form to start the workflow.
+6. Wait for the workflow execution to complete.
+7. Download the generated Excel output.
+8. Check the MySQL database to verify that order records and AI analysis have been stored.
+9. Open the Power BI dashboard.
+10. Click Refresh in Power BI Desktop to load the latest database records.
+
+## Expected Output
+
+The system provides:
+- Validated order records.
+- Duplicate and missing-field identification.
+- AI-generated risk levels.
+- Recommended actions and explanations.
+- Updated order records in MySQL.
+- An Excel output file.
+- An updated Power BI dashboard after manual refresh.
+
+## Important Note
+
+All datasets used in this project are fictional and created for demonstration purposes.

@@ -1,0 +1,19 @@
+# Project Demonstration Script
+
+## Introduction
+This project is an AI-Powered Order Management Automation system built using n8n, JavaScript, Google Gemini AI, MySQL, Excel, and Power BI.
+
+## Demonstration Steps
+
+1. Show the Excel dataset containing order information.
+2. Open the n8n workflow and explain the Excel upload process.
+3. Demonstrate JavaScript validation for missing and duplicate information.
+4. Explain how orders are grouped into batches for Gemini AI analysis.
+5. Show the AI-generated risk levels and recommended actions.
+6. Show how the results are inserted or updated in MySQL.
+7. Open the Power BI dashboard and explain its KPIs, charts, and filters.
+8. Upload another dataset to demonstrate cumulative order updates.
+9. Refresh Power BI Desktop to display the latest database records.
+
+## Conclusion
+This project demonstrates workflow automation, data validation, AI-assisted analysis, database operations, and business intelligence reporting.
